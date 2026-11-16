@@ -1133,5 +1133,5 @@ if __name__ == "__main__":
         seed_database()
 
     # Cambiado para permitir conexiones externas desde Docker mapeando el host
-    print("Starting Flask web server on http://0.0.0.0:5002 ...")
-    app.run(host="0.0.0.0", port=5002, debug=True)  # <--- MODIFICA ESTA LÍNEA
+    print("Starting Flask web server on http://0.0.0.0:5005 ...")
+    app.run(host="0.0.0.0", port=5005, debug=True)  # <--- MODIFICA ESTA LÍNEA
