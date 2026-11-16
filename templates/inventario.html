@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+
+{% block title %}Inventario en Stock - Inventario FONPESCA{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Custom Styling for Inventory CRUD Panel */
+    .filter-panel-catalog {
+        background-color: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 1.25rem 1.5rem;
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 1.5rem;
+    }
+
+    .badge-type {
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.25em 0.5em;
+        border-radius: 4px;
+    }
+    .badge-med { background-color: rgba(37, 99, 235, 0.08); color: var(--accent); }
+    .badge-ins { background-color: rgba(100, 116, 139, 0.08); color: var(--secondary); }
+
+    /* Badge indicators */
+    .badge-stock {
+        padding: 0.35em 0.7em;
+        border-radius: 30px;
+        font-weight: 600;
+        font-size: 0.8rem;
+    }
+    .badge-stock-out { background-color: rgba(244, 63, 94, 0.1); color: var(--danger); }
+    .badge-stock-low { background-color: rgba(245, 158, 11, 0.1); color: var(--warning); }
+    .badge-stock-ok { background-color: rgba(13, 148, 136, 0.1); color: var(--success); }
+
+    .table-responsive-custom {
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        overflow: hidden;
+    }
+
+    .table-catalog {
+        margin-bottom: 0;
+        font-size: 0.92rem;
+    }
+    .table-catalog th {
+        background-color: #f8fafc !important;
+        color: var(--text-dark);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        padding: 0.85rem 1.25rem;
+        border-bottom: 1px solid var(--border-color) !important;
+    }
+    .table-catalog td {
+        padding: 0.85rem 1.25rem;
+        vertical-align: middle;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .table-catalog tbody tr {
+        transition: var(--transition);
+    }
+    .table-catalog tbody tr:hover {
+        background-color: rgba(241, 245, 249, 0.4);
+    }
+
+    /* Modal Form Custom Styles */
+    .modal-content {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header Back Link & Title -->
+<div class="row align-items-center mb-4">
+    <div class="col-md-7">
+        <div class="mb-2">
+            <a href="{{ url_for('dashboard') }}" class="text-secondary text-decoration-none">
+                <i class="fa-solid fa-arrow-left me-1"></i> Volver al Tablero de Control
+            </a>
+        </div>
+        <h2 class="mb-0 text-teal"><i class="fa-solid fa-cubes me-2"></i>Existencias e Inventario Físico</h2>
+        <p class="text-muted mb-0 small">Administración de stock disponible y fechas de ingreso para lotes transaccionales.</p>
+    </div>
+    <div class="col-md-5 text-md-end mt-3 mt-md-0">
+        <a href="{{ url_for('nuevo_ingreso') }}" class="btn btn-primary-custom px-4">
+            <i class="fa-solid fa-circle-plus me-1"></i> Registrar Entrada de Stock
+        </a>
+    </div>
+</div>
+
+<!-- Filters Panel -->
+<div class="filter-panel-catalog">
+    <form method="GET" action="{{ url_for('ver_inventario') }}" class="row g-2 align-items-end">
+        <div class="col-md-6 col-lg-5">
+            <label for="search" class="form-label-custom">Buscar por Nombre o Categoría</label>
+            <div class="input-group">
+                <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-magnifying-glass text-secondary"></i></span>
+                <input type="text" class="form-control form-control-custom border-start-0 ps-0" id="search" name="search" value="{{ search }}" placeholder="Ej. ACETAMINOFEN o Antipiréticos">
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-3">
+            <label for="tipo" class="form-label-custom">Filtrar por Tipo</label>
+            <select class="form-select form-control-custom" id="tipo" name="tipo">
+                <option value="">-- Todos --</option>
+                <option value="Medicina" {% if tipo == 'Medicina' %}selected{% endif %}>Medicina</option>
+                <option value="Insumo Médico" {% if tipo == 'Insumo Médico' %}selected{% endif %}>Insumo Médico</option>
+            </select>
+        </div>
+        <div class="col-md-3 col-lg-4 text-md-end">
+            {% if search or tipo %}
+                <a href="{{ url_for('ver_inventario') }}" class="btn btn-secondary-custom me-1">
+                    <i class="fa-solid fa-eraser"></i> Limpiar
+                </a>
+            {% endif %}
+            <button type="submit" class="btn btn-primary-custom"><i class="fa-solid fa-filter me-1"></i> Filtrar</button>
+        </div>
+    </form>
+</div>
+
+<!-- Table Card -->
+<div class="card-custom">
+    <div class="card-body p-4">
+        {% if items %}
+            <div class="table-responsive table-responsive-custom">
+                <table class="table table-catalog align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width: 5%;">ID</th>
+                            <th style="width: 35%;">Nombre del Medicamento / Insumo</th>
+                            <th style="width: 15%;">Tipo</th>
+                            <th style="width: 15%;">Fecha Entrada</th>
+                            <th style="width: 15%;">Stock Disponible</th>
+                            <th style="width: 15%;" class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td class="text-secondary small fw-bold">#{{ item.id }}</td>
+                            <td>
+                                <div class="fw-bold text-dark">{{ item.catalogo.nombre_item }}</div>
+                                <div class="text-secondary small">{{ item.catalogo.categoria }}</div>
+                            </td>
+                            <td>
+                                {% if item.catalogo.tipo_item == 'Medicina' %}
+                                    <span class="badge badge-type badge-med"><i class="fa-solid fa-capsules me-1"></i>Medicina</span>
+                                {% else %}
+                                    <span class="badge badge-type badge-ins"><i class="fa-solid fa-stethoscope me-1"></i>Insumo Médico</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-secondary small">{{ item.fecha_entrada.strftime('%d/%m/%Y') }}</td>
+                            <td>
+                                <span class="fw-bold fs-6 me-2">{{ item.stock_disponible }}</span>
+                                {% if item.stock_disponible == 0 %}
+                                    <span class="badge badge-stock badge-stock-out">Agotado</span>
+                                {% elif item.stock_disponible < 10 %}
+                                    <span class="badge badge-stock badge-stock-low">Bajo Stock</span>
+                                {% else %}
+                                    <span class="badge badge-stock badge-stock-ok">Disponible</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group gap-1">
+                                    <!-- Edit Button -->
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: var(--radius-md);" data-bs-toggle="modal" data-bs-target="#editModal-{{ item.id }}" title="Editar existencias">
+                                        <i class="fa-solid fa-pen-to-square"></i> Editar
+                                    </button>
+                                    
+                                    <!-- Delete Button Form -->
+                                    <form method="POST" action="{{ url_for('eliminar_inventario', inv_id=item.id) }}" class="d-inline" onsubmit="return confirm('¿Está seguro de que desea eliminar el lote de inventario de «{{ item.catalogo.nombre_item }}»? Esta acción solo se permitirá si no hay egresos registrados para este lote.');">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" style="border-radius: var(--radius-md);" title="Eliminar existencias">
+                                            <i class="fa-solid fa-trash"></i> Eliminar
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+
+                        <!-- ======================================================= -->
+                        <!-- DIALOG MODAL: EDIT INVENTORY ITEM                       -->
+                        <!-- ======================================================= -->
+                        <div class="modal fade" id="editModal-{{ item.id }}" tabindex="-1" aria-labelledby="editModalLabel-{{ item.id }}" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <div class="modal-content border-0 shadow-lg">
+                                    <div class="modal-header border-bottom bg-light px-4 py-3">
+                                        <h5 class="modal-title text-primary fw-bold" id="editModalLabel-{{ item.id }}"><i class="fa-solid fa-pen-to-square me-2"></i>Editar Existencias de Inventario</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    </div>
+                                    <form method="POST" action="{{ url_for('editar_inventario', inv_id=item.id) }}">
+                                        <div class="modal-body p-4">
+                                            <div class="mb-3">
+                                                <label class="form-label-custom">Nombre del Medicamento / Insumo</label>
+                                                <input type="text" class="form-control form-control-custom bg-light" value="{{ item.catalogo.nombre_item }}" readonly>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="stock_disponible-{{ item.id }}" class="form-label-custom">Stock Disponible (Unidades) <span class="text-danger">*</span></label>
+                                                <input type="number" class="form-control form-control-custom" id="stock_disponible-{{ item.id }}" name="stock_disponible" value="{{ item.stock_disponible }}" min="0" required>
+                                                <div class="form-text small">Ingrese la cantidad actual disponible en almacén.</div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="fecha_entrada-{{ item.id }}" class="form-label-custom">Fecha de Entrada/Actualización <span class="text-danger">*</span></label>
+                                                <input type="date" class="form-control form-control-custom" id="fecha_entrada-{{ item.id }}" name="fecha_entrada" value="{{ item.fecha_entrada.strftime('%Y-%m-%d') }}" required>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer border-top px-4 py-3 bg-light">
+                                            <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cancelar</button>
+                                            <button type="submit" class="btn btn-primary-custom px-4"><i class="fa-solid fa-floppy-disk me-1"></i>Guardar Existencias</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="fa-solid fa-box-open fa-3x mb-3 text-secondary" style="opacity: 0.5;"></i>
+                <h5>No se encontraron existencias en el inventario</h5>
+                <p class="small mb-0">Modifique los filtros o use el botón superior para agregar stock.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}

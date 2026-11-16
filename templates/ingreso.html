@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Ingreso - Inventario OAPS{% endblock %}
+
+{% block content %}
+
+<!-- Header Back Link -->
+<div class="mb-4">
+    <a href="{{ url_for('dashboard') }}" class="text-secondary text-decoration-none">
+        <i class="fa-solid fa-arrow-left me-1"></i> Volver al Tablero de Control
+    </a>
+</div>
+
+<!-- Main Form Card -->
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card-custom">
+            <div class="card-header-custom py-3 px-4">
+                <h4 class="mb-0 text-primary"><i class="fa-solid fa-circle-plus me-2"></i>Registrar Entrada de Inventario</h4>
+                <span class="badge bg-light text-secondary border">Formulario Oficial</span>
+            </div>
+            
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('nuevo_ingreso') }}">
+                    
+                    <div class="row g-3">
+                        <!-- Select2 Autocomplete Item -->
+                        <div class="col-md-12">
+                            <label for="catalogo_id" class="form-label-custom">Nombre del Medicamento / Insumo Médico <span class="text-danger">*</span></label>
+                            <select class="form-control form-control-custom" id="catalogo_id" name="catalogo_id" style="width: 100%;" required>
+                                <option value="">-- Busque y seleccione un elemento --</option>
+                            </select>
+                            <div class="form-text">Escriba las primeras letras para buscar en el catálogo oficial de medicamentos.</div>
+                        </div>
+
+                        <!-- Auto-filled Readonly Fields -->
+                        <div class="col-md-6">
+                            <label for="tipo_item" class="form-label-custom">Tipo de Item</label>
+                            <input type="text" class="form-control form-control-custom bg-light" id="tipo_item" placeholder="Autocompletado al seleccionar ítem..." disabled readonly>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="categoria" class="form-label-custom">Categoría Clasificada</label>
+                            <input type="text" class="form-control form-control-custom bg-light" id="categoria" placeholder="Autocompletado al seleccionar ítem..." disabled readonly>
+                        </div>
+
+                        <!-- Quantity input -->
+                        <div class="col-md-6">
+                            <label for="cantidad" class="form-label-custom">Cantidad Ingresada <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="fa-solid fa-calculator text-secondary"></i></span>
+                                <input type="number" class="form-control form-control-custom" id="cantidad" name="cantidad" min="1" step="1" placeholder="Ej. 100" required>
+                            </div>
+                            <div class="form-text">Cantidad física de unidades de entrada.</div>
+                        </div>
+
+                        <!-- Receipt date input -->
+                        <div class="col-md-6">
+                            <label for="fecha_entrada" class="form-label-custom">Fecha de Entrada <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="fa-solid fa-calendar text-secondary"></i></span>
+                                <input type="date" class="form-control form-control-custom" id="fecha_entrada" name="fecha_entrada" value="{{ today }}" required>
+                            </div>
+                            <div class="form-text">Fecha oficial de ingreso en bodega.</div>
+                        </div>
+                    </div>
+
+                    <!-- Footer Action Buttons -->
+                    <div class="border-top mt-4 pt-3 text-end">
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary-custom me-2">
+                            Cancelar
+                        </a>
+                        <button type="submit" class="btn btn-primary-custom px-4">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Entrada
+                        </button>
+                    </div>
+
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).ready(function() {
+        // Initialize Select2 Autocomplete with Bootstrap 5 Theme integration
+        $('#catalogo_id').select2({
+            theme: 'bootstrap-5',
+            placeholder: '-- Busque y seleccione un elemento --',
+            allowClear: true,
+            minimumInputLength: 2,
+            language: {
+                inputTooShort: function() {
+                    return "Por favor, introduzca 2 o más caracteres";
+                },
+                searching: function() {
+                    return "Buscando en catálogo...";
+                },
+                noResults: function() {
+                    return "No se encontraron elementos coincidentes";
+                }
+            },
+            ajax: {
+                url: '{{ url_for("api_catalogo") }}',
+                dataType: 'json',
+                delay: 250,
+                data: function (params) {
+                    return {
+                        q: params.term // search term
+                    };
+                },
+                processResults: function (data) {
+                    return {
+                        results: data.results
+                    };
+                },
+                cache: true
+            }
+        });
+
+        // Handle auto-completion of type and category fields on selection
+        $('#catalogo_id').on('select2:select', function (e) {
+            var data = e.params.data;
+            $('#tipo_item').val(data.tipo_item);
+            $('#categoria').val(data.categoria);
+        });
+
+        // Clear readonly fields on select2 clear
+        $('#catalogo_id').on('select2:clear', function (e) {
+            $('#tipo_item').val('');
+            $('#categoria').val('');
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+
+{% block title %}Tablero de Control - Inventario FONPESCA{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Metric Cards */
+    .metric-card {
+        background-color: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        transition: var(--transition);
+    }
+    
+    .metric-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+    }
+    
+    .metric-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: var(--radius-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        color: white;
+    }
+    
+    .bg-blue-gradient { background: linear-gradient(135deg, #1e3a8a, #3b82f6); }
+    .bg-teal-gradient { background: linear-gradient(135deg, #0d9488, #14b8a6); }
+    .bg-amber-gradient { background: linear-gradient(135deg, #d97706, #f59e0b); }
+    .bg-crimson-gradient { background: linear-gradient(135deg, #be123c, #f43f5e); }
+    
+    .metric-details {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .metric-value {
+        font-size: 1.6rem;
+        font-weight: 800;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+    }
+    
+    .metric-label {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        margin-top: 0.2rem;
+    }
+
+    /* Filters Section */
+    .filter-panel {
+        background-color: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 2rem;
+    }
+
+    /* Tabs Styling */
+    .nav-tabs-custom {
+        border-bottom: 2px solid var(--border-color);
+        margin-bottom: 1.5rem;
+    }
+    
+    .nav-link-tab {
+        border: none !important;
+        color: var(--secondary) !important;
+        font-weight: 600;
+        font-size: 1.05rem;
+        padding: 0.75rem 1.5rem !important;
+        position: relative;
+        transition: var(--transition);
+        background: transparent !important;
+    }
+    
+    .nav-link-tab:hover {
+        color: var(--accent) !important;
+    }
+    
+    .nav-link-tab.active {
+        color: var(--primary) !important;
+    }
+    
+    .nav-link-tab.active::after {
+        content: '';
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background-color: var(--primary);
+        border-radius: 3px;
+    }
+
+    /* Modern Table design */
+    .table-responsive-custom {
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        overflow: hidden;
+    }
+    
+    .table-custom {
+        margin-bottom: 0;
+        font-size: 0.92rem;
+    }
+    
+    .table-custom th {
+        background-color: #f8fafc !important;
+        color: var(--text-dark);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border-color) !important;
+    }
+    
+    .table-custom td {
+        padding: 1rem 1.25rem;
+        vertical-align: middle;
+        border-bottom: 1px solid var(--border-color);
+    }
+    
+    .table-custom tr:last-child td {
+        border-bottom: none;
+    }
+    
+    .table-custom tbody tr {
+        transition: var(--transition);
+    }
+    
+    .table-custom tbody tr:hover {
+        background-color: rgba(241, 245, 249, 0.5);
+    }
+
+    /* Badge indicators */
+    .badge-stock {
+        padding: 0.35em 0.7em;
+        border-radius: 30px;
+        font-weight: 600;
+        font-size: 0.8rem;
+    }
+    .badge-stock-out { background-color: rgba(244, 63, 94, 0.1); color: var(--danger); }
+    .badge-stock-low { background-color: rgba(245, 158, 11, 0.1); color: var(--warning); }
+    .badge-stock-ok { background-color: rgba(13, 148, 136, 0.1); color: var(--success); }
+
+    .badge-type {
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.25em 0.5em;
+        border-radius: 4px;
+    }
+    .badge-med { background-color: rgba(37, 99, 235, 0.08); color: var(--accent); }
+    .badge-ins { background-color: rgba(100, 116, 139, 0.08); color: var(--secondary); }
+
+    .badge-origin {
+        font-size: 0.8rem;
+        font-weight: 600;
+        border-radius: 30px;
+        padding: 0.3em 0.7em;
+    }
+    .badge-compra { background-color: rgba(37, 99, 235, 0.1); color: var(--accent); }
+    .badge-donacion { background-color: rgba(13, 148, 136, 0.1); color: var(--success); }
+
+    .action-btn-download {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--success);
+        background-color: rgba(13, 148, 136, 0.08);
+        border: 1px solid rgba(13, 148, 136, 0.15);
+        padding: 0.4rem 0.8rem;
+        border-radius: var(--radius-md);
+        text-decoration: none;
+        transition: var(--transition);
+    }
+    .action-btn-download:hover {
+        background-color: var(--success);
+        color: white;
+        transform: translateY(-1px);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header Title -->
+<div class="row align-items-center mb-4">
+    <div class="col-md-7">
+        <h2 class="mb-1">Control de Inventario</h2>
+        <p class="text-muted mb-0">Gestión de entradas y salidas de medicamentos e insumos médicos.</p>
+    </div>
+    <div class="col-md-5 text-md-end mt-3 mt-md-0">
+        <a href="{{ url_for('nuevo_ingreso') }}" class="btn btn-primary-custom me-2">
+            <i class="fa-solid fa-plus me-1"></i> Nueva Entrada
+        </a>
+        <a href="{{ url_for('nuevo_egreso') }}" class="btn btn-secondary-custom">
+            <i class="fa-solid fa-minus me-1"></i> Despachar Egreso
+        </a>
+    </div>
+</div>
+
+<!-- Dynamic Summary Metrics Cards -->
+{% set ns = namespace(total_stock=0, active_items=0, total_units_out=0, total_donations=0) %}
+
+{% for item in inventario %}
+    {% set ns.total_stock = ns.total_stock + item.stock_disponible %}
+    {% if item.stock_disponible > 0 %}
+        {% set ns.active_items = ns.active_items + 1 %}
+    {% endif %}
+{% endfor %}
+
+{% for sol in solicitudes %}
+    {% set ns.total_units_out = ns.total_units_out + sol.cantidad_entregada %}
+    {% if sol.origen_ingreso == 'Donacion' %}
+        {% set ns.total_donations = ns.total_donations + 1 %}
+    {% endif %}
+{% endfor %}
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <a href="{{ url_for('ver_catalogo') }}" class="text-decoration-none d-block">
+            <div class="metric-card">
+                <div class="metric-icon bg-blue-gradient">
+                    <i class="fa-solid fa-prescription-bottle-medical"></i>
+                </div>
+                <div class="metric-details">
+                    <span class="metric-value">{{ inventario|length }}</span>
+                    <span class="metric-label">Ítems Registrados</span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <a href="{{ url_for('ver_inventario') }}" class="text-decoration-none d-block">
+            <div class="metric-card">
+                <div class="metric-icon bg-teal-gradient">
+                    <i class="fa-solid fa-cubes"></i>
+                </div>
+                <div class="metric-details">
+                    <span class="metric-value">{{ ns.total_stock }}</span>
+                    <span class="metric-label">Stock Disponible (U)</span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <a href="{{ url_for('ver_solicitudes') }}" class="text-decoration-none d-block">
+            <div class="metric-card">
+                <div class="metric-icon bg-amber-gradient">
+                    <i class="fa-solid fa-truck-ramp-box"></i>
+                </div>
+                <div class="metric-details">
+                    <span class="metric-value">{{ ns.total_units_out }}</span>
+                    <span class="metric-label">Unidades Salidas</span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <a href="{{ url_for('ver_solicitudes', origen='Donacion') }}" class="text-decoration-none d-block">
+            <div class="metric-card">
+                <div class="metric-icon bg-crimson-gradient">
+                    <i class="fa-solid fa-file-signature"></i>
+                </div>
+                <div class="metric-details">
+                    <span class="metric-value">{{ ns.total_donations }}</span>
+                    <span class="metric-label">Actas de Donación</span>
+                </div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Filters Panel -->
+<div class="filter-panel">
+    <h5 class="mb-3"><i class="fa-solid fa-filter me-2 text-primary"></i>Filtros de Búsqueda</h5>
+    <form method="GET" action="{{ url_for('dashboard') }}" class="row g-3">
+        <div class="col-md-4 col-lg-3">
+            <label for="search" class="form-label-custom">Nombre del Medicamento / Insumo</label>
+            <input type="text" class="form-control form-control-custom" id="search" name="search" value="{{ search }}" placeholder="Ej. ACETAMINOFEN">
+        </div>
+        
+        <div class="col-md-2 col-lg-2">
+            <label for="tipo" class="form-label-custom">Tipo de Ítem</label>
+            <select class="form-select form-control-custom" id="tipo" name="tipo">
+                <option value="">-- Todos --</option>
+                <option value="Medicina" {% if tipo == 'Medicina' %}selected{% endif %}>Medicina</option>
+                <option value="Insumo Médico" {% if tipo == 'Insumo Médico' %}selected{% endif %}>Insumo Médico</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 col-lg-2">
+            <label for="origen" class="form-label-custom">Origen Egresos</label>
+            <select class="form-select form-control-custom" id="origen" name="origen">
+                <option value="">-- Todos --</option>
+                <option value="Compra" {% if origen == 'Compra' %}selected{% endif %}>Compra</option>
+                <option value="Donacion" {% if origen == 'Donacion' %}selected{% endif %}>Donación</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 col-lg-2">
+            <label for="fecha_inicio" class="form-label-custom">Fecha Salida Inicio</label>
+            <input type="date" class="form-control form-control-custom" id="fecha_inicio" name="fecha_inicio" value="{{ fecha_inicio }}">
+        </div>
+
+        <div class="col-md-2 col-lg-2">
+            <label for="fecha_fin" class="form-label-custom">Fecha Salida Fin</label>
+            <input type="date" class="form-control form-control-custom" id="fecha_fin" name="fecha_fin" value="{{ fecha_fin }}">
+        </div>
+
+        <div class="col-md-12 text-md-end mt-3">
+            {% if search or tipo or origen or fecha_inicio or fecha_fin %}
+                <a href="{{ url_for('dashboard') }}" class="btn btn-secondary-custom me-2">
+                    <i class="fa-solid fa-filter-circle-xmark me-1"></i> Limpiar Filtros
+                </a>
+            {% endif %}
+            <button type="submit" class="btn btn-primary-custom">
+                <i class="fa-solid fa-magnifying-glass me-1"></i> Filtrar Registros
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Tab Navigation and Tables -->
+<div class="card-custom">
+    <div class="card-header-custom py-3 px-4 d-block d-sm-flex">
+        <ul class="nav nav-tabs nav-tabs-custom border-0 mb-0" id="inventoryTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link nav-link-tab active" id="stock-tab" data-bs-toggle="tab" data-bs-target="#stock-panel" type="button" role="tab" aria-controls="stock-panel" aria-selected="true">
+                    <i class="fa-solid fa-boxes-stacked me-2"></i>Inventario en Stock ({{ ns.active_items }} activos)
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link nav-link-tab" id="solicitudes-tab" data-bs-toggle="tab" data-bs-target="#solicitudes-panel" type="button" role="tab" aria-controls="solicitudes-panel" aria-selected="false">
+                    <i class="fa-solid fa-clock-rotate-left me-2"></i>Historial de Despachos ({{ solicitudes|length }} registros)
+                </button>
+            </li>
+        </ul>
+    </div>
+    
+    <div class="card-body p-4">
+        <div class="tab-content" id="inventoryTabsContent">
+            
+            <!-- STOCK INVENTORY PANEL -->
+            <div class="tab-pane fade show active" id="stock-panel" role="tabpanel" aria-labelledby="stock-tab">
+                {% if inventario %}
+                    <div class="table-responsive table-responsive-custom">
+                        <table class="table table-custom align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Nombre del Ítem</th>
+                                    <th>Tipo</th>
+                                    <th>Categoría</th>
+                                    <th>Última Entrada</th>
+                                    <th class="text-end">Stock Disponible</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in inventario %}
+                                <tr>
+                                    <td class="fw-bold">{{ item.catalogo.nombre_item }}</td>
+                                    <td>
+                                        {% if item.catalogo.tipo_item == 'Medicina' %}
+                                            <span class="badge badge-type badge-med"><i class="fa-solid fa-capsules me-1"></i>Medicina</span>
+                                        {% else %}
+                                            <span class="badge badge-type badge-ins"><i class="fa-solid fa-stethoscope me-1"></i>Insumo Médico</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-secondary small">{{ item.catalogo.categoria }}</td>
+                                    <td>{{ item.fecha_entrada.strftime('%d/%m/%Y') }}</td>
+                                    <td class="text-end">
+                                        <span class="fw-bold fs-6 me-2">{{ item.stock_disponible }}</span>
+                                        {% if item.stock_disponible == 0 %}
+                                            <span class="badge badge-stock badge-stock-out">Agotado</span>
+                                        {% elif item.stock_disponible < 10 %}
+                                            <span class="badge badge-stock badge-stock-low">Bajo Stock</span>
+                                        {% else %}
+                                            <span class="badge badge-stock badge-stock-ok">Disponible</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-box-open fa-3x mb-3 text-secondary" style="opacity: 0.5;"></i>
+                        <h5>No se encontraron elementos en inventario</h5>
+                        <p class="small mb-0">Comience agregando stock con el botón de "Nueva Entrada".</p>
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- DISPATCHES HISTORY PANEL -->
+            <div class="tab-pane fade" id="solicitudes-panel" role="tabpanel" aria-labelledby="solicitudes-tab">
+                {% if solicitudes %}
+                    <div class="table-responsive table-responsive-custom">
+                        <table class="table table-custom align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha Salida</th>
+                                    <th>Medicamento / Insumo</th>
+                                    <th>Cantidad</th>
+                                    <th>Origen</th>
+                                    <th>Beneficiario</th>
+                                    <th>Identificación</th>
+                                    <th>Domicilio y Estado</th>
+                                    <th class="text-end">Acta de Donación</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sol in solicitudes %}
+                                <tr>
+                                    <td class="fw-bold">{{ sol.fecha_salida.strftime('%d/%m/%Y') }}</td>
+                                    <td>
+                                        <div class="fw-bold">{{ sol.inventario.catalogo.nombre_item }}</div>
+                                        <span class="small text-secondary">{{ sol.inventario.catalogo.categoria }}</span>
+                                    </td>
+                                    <td class="fw-bold fs-6">{{ sol.cantidad_entregada }}</td>
+                                    <td>
+                                        {% if sol.origen_ingreso == 'Compra' %}
+                                            <span class="badge badge-origin badge-compra"><i class="fa-solid fa-cart-shopping me-1"></i>Compra</span>
+                                        {% else %}
+                                            <span class="badge badge-origin badge-donacion"><i class="fa-solid fa-hand-holding-hand me-1"></i>Donación</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ sol.nombre_beneficiario or '-' }}</td>
+                                    <td>{{ sol.cedula_rif or '-' }}</td>
+                                    <td>
+                                        {% if sol.domicilio %}
+                                            <div class="small">{{ sol.domicilio }}</div>
+                                        {% endif %}
+                                        {% if sol.estado %}
+                                            <span class="badge bg-light text-dark border small mt-1"><i class="fa-solid fa-location-dot me-1 text-danger"></i>{{ sol.estado }}</span>
+                                        {% endif %}
+                                        {% if not sol.domicilio and not sol.estado %}
+                                            -
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        {% if sol.ruta_acta_donacion %}
+                                            <a href="/{{ sol.ruta_acta_donacion }}" class="action-btn-download" download>
+                                                <i class="fa-solid fa-file-word"></i> Descargar Acta
+                                            </a>
+                                        {% else %}
+                                            <span class="text-muted small">-</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-clipboard-list fa-3x mb-3 text-secondary" style="opacity: 0.5;"></i>
+                        <h5>No se registra historial de egresos</h5>
+                        <p class="small mb-0">Al realizar un despacho, su registro e historial se listará en esta sección.</p>
+                    </div>
+                {% endif %}
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+{% endblock %}

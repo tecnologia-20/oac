@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}Catálogo Oficial - Inventario FONPESCA{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Custom Styling for Catalog CRUD Panel */
+    .filter-panel-catalog {
+        background-color: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 1.25rem 1.5rem;
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 1.5rem;
+    }
+
+    .badge-type {
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.25em 0.5em;
+        border-radius: 4px;
+    }
+    .badge-med { background-color: rgba(37, 99, 235, 0.08); color: var(--accent); }
+    .badge-ins { background-color: rgba(100, 116, 139, 0.08); color: var(--secondary); }
+
+    .table-responsive-custom {
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        overflow: hidden;
+    }
+
+    .table-catalog {
+        margin-bottom: 0;
+        font-size: 0.92rem;
+    }
+    .table-catalog th {
+        background-color: #f8fafc !important;
+        color: var(--text-dark);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        padding: 0.85rem 1.25rem;
+        border-bottom: 1px solid var(--border-color) !important;
+    }
+    .table-catalog td {
+        padding: 0.85rem 1.25rem;
+        vertical-align: middle;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .table-catalog tbody tr {
+        transition: var(--transition);
+    }
+    .table-catalog tbody tr:hover {
+        background-color: rgba(241, 245, 249, 0.4);
+    }
+
+    /* Modal Form Custom Styles */
+    .modal-content {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header Back Link & Title -->
+<div class="row align-items-center mb-4">
+    <div class="col-md-7">
+        <div class="mb-2">
+            <a href="{{ url_for('dashboard') }}" class="text-secondary text-decoration-none">
+                <i class="fa-solid fa-arrow-left me-1"></i> Volver al Tablero de Control
+            </a>
+        </div>
+        <h2 class="mb-0 text-primary"><i class="fa-solid fa-book-medical me-2"></i>Catálogo Oficial de Medicamentos e Insumos</h2>
+        <p class="text-muted mb-0 small">Diccionario institucional centralizado para autocompletado y validaciones.</p>
+    </div>
+    <div class="col-md-5 text-md-end mt-3 mt-md-0">
+        <button type="button" class="btn btn-primary-custom px-4" data-bs-toggle="modal" data-bs-target="#addCatalogModal">
+            <i class="fa-solid fa-circle-plus me-1"></i> Agregar Ítem al Catálogo
+        </button>
+    </div>
+</div>
+
+<!-- Filters Panel -->
+<div class="filter-panel-catalog">
+    <form method="GET" action="{{ url_for('ver_catalogo') }}" class="row g-2 align-items-end">
+        <div class="col-md-6 col-lg-5">
+            <label for="search" class="form-label-custom">Buscar por Nombre o Categoría</label>
+            <div class="input-group">
+                <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-magnifying-glass text-secondary"></i></span>
+                <input type="text" class="form-control form-control-custom border-start-0 ps-0" id="search" name="search" value="{{ search }}" placeholder="Ej. ACETAMINOFEN o Antipiréticos">
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-3">
+            <label for="tipo" class="form-label-custom">Filtrar por Tipo</label>
+            <select class="form-select form-control-custom" id="tipo" name="tipo">
+                <option value="">-- Todos --</option>
+                <option value="Medicina" {% if tipo == 'Medicina' %}selected{% endif %}>Medicina</option>
+                <option value="Insumo Médico" {% if tipo == 'Insumo Médico' %}selected{% endif %}>Insumo Médico</option>
+            </select>
+        </div>
+        <div class="col-md-3 col-lg-4 text-md-end">
+            {% if search or tipo %}
+                <a href="{{ url_for('ver_catalogo') }}" class="btn btn-secondary-custom me-1">
+                    <i class="fa-solid fa-eraser"></i> Limpiar
+                </a>
+            {% endif %}
+            <button type="submit" class="btn btn-primary-custom"><i class="fa-solid fa-filter me-1"></i> Filtrar</button>
+        </div>
+    </form>
+</div>
+
+<!-- Table Card -->
+<div class="card-custom">
+    <div class="card-body p-4">
+        {% if items %}
+            <div class="table-responsive table-responsive-custom">
+                <table class="table table-catalog align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width: 5%;">ID</th>
+                            <th style="width: 45%;">Nombre del Medicamento / Insumo</th>
+                            <th style="width: 15%;">Tipo</th>
+                            <th style="width: 20%;">Categoría Clasificada</th>
+                            <th style="width: 15%;" class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td class="text-secondary small fw-bold">#{{ item.id }}</td>
+                            <td class="fw-bold text-dark">{{ item.nombre_item }}</td>
+                            <td>
+                                {% if item.tipo_item == 'Medicina' %}
+                                    <span class="badge badge-type badge-med"><i class="fa-solid fa-capsules me-1"></i>Medicina</span>
+                                {% else %}
+                                    <span class="badge badge-type badge-ins"><i class="fa-solid fa-stethoscope me-1"></i>Insumo Médico</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-secondary small">{{ item.categoria }}</td>
+                            <td class="text-end">
+                                <div class="btn-group gap-1">
+                                    <!-- Edit Button -->
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: var(--radius-md);" data-bs-toggle="modal" data-bs-target="#editModal-{{ item.id }}" title="Editar ítem">
+                                        <i class="fa-solid fa-pen-to-square"></i> Editar
+                                    </button>
+                                    
+                                    <!-- Delete Button Form -->
+                                    <form method="POST" action="{{ url_for('eliminar_catalogo', item_id=item.id) }}" class="d-inline" onsubmit="return confirm('¿Está seguro de que desea eliminar a «{{ item.nombre_item }}» del catálogo institucional? Esta acción no se puede deshacer.');">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" style="border-radius: var(--radius-md);" title="Eliminar del catálogo">
+                                            <i class="fa-solid fa-trash"></i> Eliminar
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+
+                        <!-- ======================================================= -->
+                        <!-- DIALOG MODAL: EDIT CATALOG ITEM                         -->
+                        <!-- ======================================================= -->
+                        <div class="modal fade" id="editModal-{{ item.id }}" tabindex="-1" aria-labelledby="editModalLabel-{{ item.id }}" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <div class="modal-content border-0 shadow-lg">
+                                    <div class="modal-header border-bottom bg-light px-4 py-3">
+                                        <h5 class="modal-title text-primary fw-bold" id="editModalLabel-{{ item.id }}"><i class="fa-solid fa-pen-to-square me-2"></i>Editar Ítem de Catálogo</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    </div>
+                                    <form method="POST" action="{{ url_for('editar_catalogo', item_id=item.id) }}">
+                                        <div class="modal-body p-4">
+                                            <div class="mb-3">
+                                                <label for="nombre_item-{{ item.id }}" class="form-label-custom">Nombre del Medicamento / Insumo <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control form-control-custom" id="nombre_item-{{ item.id }}" name="nombre_item" value="{{ item.nombre_item }}" required maxlength="150">
+                                                <div class="form-text small">Debe ser único en el catálogo institucional.</div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="tipo_item-{{ item.id }}" class="form-label-custom">Tipo de Ítem <span class="text-danger">*</span></label>
+                                                <select class="form-select form-control-custom" id="tipo_item-{{ item.id }}" name="tipo_item" required>
+                                                    <option value="Medicina" {% if item.tipo_item == 'Medicina' %}selected{% endif %}>Medicina</option>
+                                                    <option value="Insumo Médico" {% if item.tipo_item == 'Insumo Médico' %}selected{% endif %}>Insumo Médico</option>
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="categoria-{{ item.id }}" class="form-label-custom">Categoría Clasificada <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control form-control-custom" id="categoria-{{ item.id }}" name="categoria" value="{{ item.categoria }}" required maxlength="100">
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer border-top px-4 py-3 bg-light">
+                                            <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cancelar</button>
+                                            <button type="submit" class="btn btn-primary-custom px-4"><i class="fa-solid fa-floppy-disk me-1"></i>Guardar Cambios</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="fa-solid fa-book-open fa-3x mb-3 text-secondary" style="opacity: 0.5;"></i>
+                <h5>No se encontraron ítems en el catálogo</h5>
+                <p class="small mb-0">Modifique los filtros o use el botón superior para agregar un elemento.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ======================================================= -->
+<!-- DIALOG MODAL: ADD CATALOG ITEM                           -->
+<!-- ======================================================= -->
+<div class="modal fade" id="addCatalogModal" tabindex="-1" aria-labelledby="addCatalogModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom bg-light px-4 py-3">
+                <h5 class="modal-title text-primary fw-bold" id="addCatalogModalLabel"><i class="fa-solid fa-circle-plus me-2"></i>Agregar Nuevo Ítem al Catálogo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="{{ url_for('agregar_catalogo') }}">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label for="nombre_item" class="form-label-custom">Nombre del Medicamento / Insumo <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-custom" id="nombre_item" name="nombre_item" placeholder="Ej. PARACETAMOL 500mg" required maxlength="150">
+                        <div class="form-text small">Se validará de manera preventiva que el nombre sea exclusivo.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="tipo_item" class="form-label-custom">Tipo de Ítem <span class="text-danger">*</span></label>
+                        <select class="form-select form-control-custom" id="tipo_item" name="tipo_item" required>
+                            <option value="" disabled selected>-- Seleccione tipo --</option>
+                            <option value="Medicina">Medicina</option>
+                            <option value="Insumo Médico">Insumo Médico</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="categoria" class="form-label-custom">Categoría Clasificada <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-custom" id="categoria" name="categoria" placeholder="Ej. 1. Antipiréticos y Analgésicos" required maxlength="100">
+                        <div class="form-text small">Indique el subgrupo terapéutico o logístico correspondiente.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3 bg-light">
+                    <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary-custom px-4"><i class="fa-solid fa-floppy-disk me-1"></i>Guardar Registro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

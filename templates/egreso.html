@@ -1,0 +1,547 @@
+{% extends "base.html" %}
+
+{% block title %}Despachar Salidas - Inventario OAPS{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Beneficiary Section Styling - Always Visible and Structured */
+    .beneficiary-section {
+        background-color: rgba(30, 58, 138, 0.02);
+        border: 1px dashed rgba(30, 58, 138, 0.15);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        margin-top: 1.5rem;
+    }
+
+    /* Tab Design Adaptation */
+    .nav-tabs-custom {
+        border-bottom: 2px solid var(--border-color);
+        margin-bottom: 1.5rem;
+    }
+    
+    .nav-link-tab {
+        border: none !important;
+        color: var(--secondary) !important;
+        font-weight: 600;
+        font-size: 1rem;
+        padding: 0.75rem 1.25rem !important;
+        position: relative;
+        transition: var(--transition);
+        background: transparent !important;
+    }
+    
+    .nav-link-tab:hover {
+        color: var(--accent) !important;
+    }
+    
+    .nav-link-tab.active {
+        color: var(--primary) !important;
+    }
+    
+    .nav-link-tab.active::after {
+        content: '';
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background-color: var(--primary);
+        border-radius: 3px;
+    }
+
+    /* Dynamic Table styling */
+    .table-dynamic {
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+    }
+    .table-dynamic th {
+        background-color: #f8fafc;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        padding: 0.75rem 1rem;
+    }
+    .table-dynamic td {
+        padding: 0.75rem 1rem;
+        vertical-align: top;
+    }
+    
+    .btn-add-row {
+        background-color: rgba(37, 99, 235, 0.08);
+        color: var(--accent);
+        border: 1px dashed rgba(37, 99, 235, 0.3);
+        font-weight: 600;
+        font-size: 0.9rem;
+        padding: 0.5rem 1rem;
+        border-radius: var(--radius-md);
+        transition: var(--transition);
+    }
+    .btn-add-row:hover {
+        background-color: var(--accent);
+        color: white;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header Back Link -->
+<div class="mb-4">
+    <a href="{{ url_for('dashboard') }}" class="text-secondary text-decoration-none">
+        <i class="fa-solid fa-arrow-left me-1"></i> Volver al Tablero de Control
+    </a>
+</div>
+
+<!-- Main Form Card -->
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card-custom">
+            
+            <!-- Card Header Tabs -->
+            <div class="card-header-custom py-3 px-4 d-block d-sm-flex align-items-center">
+                <h4 class="mb-0 text-danger me-4"><i class="fa-solid fa-circle-minus me-2"></i>Despachar Egresos</h4>
+                <ul class="nav nav-tabs nav-tabs-custom border-0 mb-0 mt-3 mt-sm-0" id="egresoTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link nav-link-tab active" id="individual-tab" data-bs-toggle="tab" data-bs-target="#individual-panel" type="button" role="tab" aria-controls="individual-panel" aria-selected="true">
+                            <i class="fa-solid fa-file-prescription me-2"></i>Despacho Individual
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link nav-link-tab" id="multiple-tab" data-bs-toggle="tab" data-bs-target="#multiple-panel" type="button" role="tab" aria-controls="multiple-panel" aria-selected="false">
+                            <i class="fa-solid fa-list-check me-2"></i>Despacho Múltiple
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            
+            <div class="card-body p-4">
+                <div class="tab-content" id="egresoTabsContent">
+                    
+                    <!-- ======================================================= -->
+                    <!-- TAB 1: DESPACHO INDIVIDUAL                              -->
+                    <!-- ======================================================= -->
+                    <div class="tab-pane fade show active" id="individual-panel" role="tabpanel" aria-labelledby="individual-tab">
+                        <form method="POST" action="{{ url_for('nuevo_egreso') }}" id="egresoIndividualForm">
+                            <input type="hidden" name="form_type" value="individual">
+                            
+                            <div class="row g-3">
+                                <!-- Origin Dropdown -->
+                                <div class="col-md-6">
+                                    <label for="origen_ingreso_ind" class="form-label-custom">Origen de Ingreso <span class="text-danger">*</span></label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="fa-solid fa-right-from-bracket text-secondary"></i></span>
+                                        <select class="form-select form-control-custom" id="origen_ingreso_ind" name="origen_ingreso" required>
+                                            <option value="" disabled selected>-- Seleccione --</option>
+                                            <option value="Compra">Despacho Ordinario</option>
+                                            <option value="Donacion">Donación (Acta de Donación)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-text">Si selecciona "Donación" se generará automáticamente el acta `.docx`.</div>
+                                </div>
+
+                                <!-- Select2 Autocomplete Item -->
+                                <div class="col-md-6">
+                                    <label for="inventario_id_ind" class="form-label-custom">Selección de Item <span class="text-danger">*</span></label>
+                                    <select class="form-control form-control-custom" id="inventario_id_ind" name="inventario_id" style="width: 100%;" required>
+                                        <option value="">-- Busque y seleccione un elemento con stock --</option>
+                                    </select>
+                                </div>
+
+                                <!-- Quantity input -->
+                                <div class="col-md-6">
+                                    <label for="cantidad_entregada_ind" class="form-label-custom">Cantidad a Despachar <span class="text-danger">*</span></label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="fa-solid fa-calculator text-secondary"></i></span>
+                                        <input type="number" class="form-control form-control-custom" id="cantidad_entregada_ind" name="cantidad_entregada" min="1" step="1" placeholder="Ej. 5" required>
+                                    </div>
+                                    <div id="max_stock_help_ind" class="form-text text-muted">Seleccione un medicamento para ver el stock límite.</div>
+                                </div>
+
+                                <!-- Receipt date input -->
+                                <div class="col-md-6">
+                                    <label for="fecha_salida_ind" class="form-label-custom">Fecha de Salida <span class="text-danger">*</span></label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="fa-solid fa-calendar text-secondary"></i></span>
+                                        <input type="date" class="form-control form-control-custom" id="fecha_salida_ind" name="fecha_salida" value="{{ today }}" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- BENEFICIARY PANEL - ALWAYS VISIBLE -->
+                            <div class="beneficiary-section" id="beneficiarySectionInd">
+                                <h5 class="mb-3 text-primary"><i class="fa-solid fa-hospital-user me-2"></i>Datos del Beneficiario / Registro de Despacho</h5>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="nombre_beneficiario_ind" class="form-label-custom">Nombre Completo del Beneficiario <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-user text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="nombre_beneficiario_ind" name="nombre_beneficiario" placeholder="Ej. Juan Pérez" required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="cedula_rif_ind" class="form-label-custom">Cédula de Identidad / RIF <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-id-card text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="cedula_rif_ind" name="cedula_rif" placeholder="Ej. V-12345678" required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label for="domicilio_ind" class="form-label-custom">Domicilio del Beneficiario <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-house-medical text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="domicilio_ind" name="domicilio" placeholder="Dirección detallada..." required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="estado_ind" class="form-label-custom">Estado Federal <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-map-location-dot text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="estado_ind" name="estado" placeholder="Ej. Miranda" required>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Footer Action Buttons -->
+                            <div class="border-top mt-4 pt-3 text-end">
+                                <a href="{{ url_for('dashboard') }}" class="btn btn-secondary-custom me-2">Cancelar</a>
+                                <button type="submit" class="btn btn-primary-custom px-4">
+                                    <i class="fa-solid fa-truck-flatbed me-1"></i> Guardar Egreso
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                    
+                    <!-- ======================================================= -->
+                    <!-- TAB 2: DESPACHO MÚLTIPLE                                -->
+                    <!-- ======================================================= -->
+                    <div class="tab-pane fade" id="multiple-panel" role="tabpanel" aria-labelledby="multiple-tab">
+                        <form method="POST" action="{{ url_for('nuevo_egreso') }}" id="egresoMultipleForm">
+                            <input type="hidden" name="form_type" value="multiple">
+                            
+                            <div class="row g-3 mb-4">
+                                <!-- Origin Dropdown -->
+                                <div class="col-md-6">
+                                    <label for="origen_ingreso_mul" class="form-label-custom">Origen de Ingreso <span class="text-danger">*</span></label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="fa-solid fa-right-from-bracket text-secondary"></i></span>
+                                        <select class="form-select form-control-custom" id="origen_ingreso_mul" name="origen_ingreso" required>
+                                            <option value="" disabled selected>-- Seleccione --</option>
+                                            <option value="Compra">Despacho Ordinario</option>
+                                            <option value="Donacion">Donación (Acta de Donación)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-text">Si selecciona "Donación", todos los ítems se unificarán en una sola acta de donación.</div>
+                                </div>
+
+                                <!-- Output date input -->
+                                <div class="col-md-6">
+                                    <label for="fecha_salida_mul" class="form-label-custom">Fecha de Salida <span class="text-danger">*</span></label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="fa-solid fa-calendar text-secondary"></i></span>
+                                        <input type="date" class="form-control form-control-custom" id="fecha_salida_mul" name="fecha_salida" value="{{ today }}" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Dynamic Items Table -->
+                            <h5 class="mb-3"><i class="fa-solid fa-prescription-bottle-medical me-2 text-danger"></i>Lista de Medicamentos a Despachar</h5>
+                            <div class="table-responsive table-dynamic mb-3">
+                                <table class="table mb-0 align-middle" id="table-multiple-items">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 70%;">Medicamento / Insumo con Existencias</th>
+                                            <th style="width: 22%;">Cantidad</th>
+                                            <th style="width: 8%;" class="text-center">Eliminar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="multiple-items-tbody">
+                                        <!-- Rows added dynamically via jQuery -->
+                                    </tbody>
+                                </table>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <button type="button" class="btn btn-add-row w-100" id="btn-add-row">
+                                    <i class="fa-solid fa-plus-circle me-1"></i> Agregar Medicamento a la Lista
+                                </button>
+                            </div>
+
+                            <!-- BENEFICIARY PANEL MULTIPLE - ALWAYS VISIBLE -->
+                            <div class="beneficiary-section" id="beneficiarySectionMul">
+                                <h5 class="mb-3 text-primary"><i class="fa-solid fa-hospital-user me-2"></i>Datos del Beneficiario / Registro de Despacho Múltiple</h5>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="nombre_beneficiario_mul" class="form-label-custom">Nombre Completo del Beneficiario <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-user text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="nombre_beneficiario_mul" name="nombre_beneficiario" placeholder="Ej. Juan Pérez" required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="cedula_rif_mul" class="form-label-custom">Cédula de Identidad / RIF <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-id-card text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="cedula_rif_mul" name="cedula_rif" placeholder="Ej. V-12345678" required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label for="domicilio_mul" class="form-label-custom">Domicilio del Beneficiario <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-house-medical text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="domicilio_mul" name="domicilio" placeholder="Dirección detallada..." required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="estado_mul" class="form-label-custom">Estado Federal <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light"><i class="fa-solid fa-map-location-dot text-secondary"></i></span>
+                                            <input type="text" class="form-control form-control-custom" id="estado_mul" name="estado" placeholder="Ej. Miranda" required>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Footer Action Buttons -->
+                            <div class="border-top mt-4 pt-3 text-end">
+                                <a href="{{ url_for('dashboard') }}" class="btn btn-secondary-custom me-2">Cancelar</a>
+                                <button type="submit" class="btn btn-primary-custom px-4 btn-danger-style">
+                                    <i class="fa-solid fa-truck-flatbed me-1"></i> Registrar Despacho Múltiple
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).ready(function() {
+        // Smart Beneficiary Autocomplete for creation forms
+        $('#cedula_rif_ind').on('change', function() {
+            var cedula = $(this).val().trim();
+            if (cedula.length < 2) return;
+            $.getJSON('/api/beneficiario/' + encodeURIComponent(cedula), function(data) {
+                if (data.encontrado) {
+                    $('#nombre_beneficiario_ind').val(data.nombre_beneficiario);
+                    $('#domicilio_ind').val(data.domicilio);
+                    $('#estado_ind').val(data.estado);
+                    
+                    var alertDiv = $('<div class="alert alert-success py-1 px-2 mt-1 small" style="font-size:0.8rem;"><i class="fa-solid fa-circle-check me-1"></i>Datos de beneficiario frecuente autocompletados.</div>');
+                    $('#cedula_rif_ind').parent().find('.alert').remove();
+                    $('#cedula_rif_ind').parent().append(alertDiv);
+                    setTimeout(function() { alertDiv.fadeOut(function() { $(this).remove(); }); }, 3000);
+                }
+            });
+        });
+
+        $('#cedula_rif_mul').on('change', function() {
+            var cedula = $(this).val().trim();
+            if (cedula.length < 2) return;
+            $.getJSON('/api/beneficiario/' + encodeURIComponent(cedula), function(data) {
+                if (data.encontrado) {
+                    $('#nombre_beneficiario_mul').val(data.nombre_beneficiario);
+                    $('#domicilio_mul').val(data.domicilio);
+                    $('#estado_mul').val(data.estado);
+                    
+                    var alertDiv = $('<div class="alert alert-success py-1 px-2 mt-1 small" style="font-size:0.8rem;"><i class="fa-solid fa-circle-check me-1"></i>Datos de beneficiario frecuente autocompletados.</div>');
+                    $('#cedula_rif_mul').parent().find('.alert').remove();
+                    $('#cedula_rif_mul').parent().append(alertDiv);
+                    setTimeout(function() { alertDiv.fadeOut(function() { $(this).remove(); }); }, 3000);
+                }
+            });
+        });
+
+        // =================================================================
+        // DESPACHO INDIVIDUAL LOGIC
+        // =================================================================
+        var active_stock_limit_ind = 999999;
+
+        $('#inventario_id_ind').select2({
+            theme: 'bootstrap-5',
+            placeholder: '-- Busque y seleccione un elemento con stock --',
+            allowClear: true,
+            minimumInputLength: 1,
+            ajax: {
+                url: '{{ url_for("api_inventario") }}',
+                dataType: 'json',
+                delay: 150,
+                data: function (params) { return { q: params.term }; },
+                processResults: function (data) { return { results: data.results }; },
+                cache: true
+            }
+        });
+
+        $('#inventario_id_ind').on('select2:select', function (e) {
+            var data = e.params.data;
+            active_stock_limit_ind = parseInt(data.stock);
+            $('#cantidad_entregada_ind').attr('max', active_stock_limit_ind);
+            $('#max_stock_help_ind')
+                .removeClass('text-muted text-danger')
+                .addClass('text-success fw-bold')
+                .html('<i class="fa-solid fa-check-circle me-1"></i> Stock disponible actual: ' + active_stock_limit_ind + ' unidades.');
+            validate_qty_ind();
+        });
+
+        $('#inventario_id_ind').on('select2:clear', function () {
+            active_stock_limit_ind = 999999;
+            $('#cantidad_entregada_ind').removeAttr('max');
+            $('#max_stock_help_ind').removeClass('text-success text-danger fw-bold').addClass('text-muted').text('Seleccione un medicamento para ver el stock límite.');
+        });
+
+        $('#cantidad_entregada_ind').on('input', validate_qty_ind);
+
+        function validate_qty_ind() {
+            var val = parseInt($('#cantidad_entregada_ind').val());
+            if (val > active_stock_limit_ind) {
+                $('#max_stock_help_ind')
+                    .removeClass('text-success text-muted')
+                    .addClass('text-danger fw-bold')
+                    .html('<i class="fa-solid fa-triangle-exclamation me-1"></i> ¡Supera el stock disponible de ' + active_stock_limit_ind + ' unidades!');
+            } else if (!isNaN(val) && val > 0) {
+                $('#max_stock_help_ind')
+                    .removeClass('text-danger text-muted')
+                    .addClass('text-success fw-bold')
+                    .html('<i class="fa-solid fa-check-circle me-1"></i> Stock disponible actual: ' + active_stock_limit_ind + ' unidades.');
+            }
+        }
+
+        $('#egresoIndividualForm').on('submit', function(e) {
+            var val = parseInt($('#cantidad_entregada_ind').val());
+            if (val > active_stock_limit_ind) {
+                e.preventDefault();
+                alert('La cantidad ingresada supera las existencias en inventario (' + active_stock_limit_ind + ').');
+            }
+        });
+
+        // =================================================================
+        // DESPACHO MÚLTIPLE LOGIC (Dynamic table rows)
+        // =================================================================
+        var rowIdx = 0;
+
+        function addMultipleItemRow() {
+            rowIdx++;
+            var newRow = `
+            <tr class="item-row" id="row-${rowIdx}">
+                <td>
+                    <select class="form-control select-multiple-item" name="inventario_id[]" id="select-${rowIdx}" style="width: 100%;" required>
+                        <option value="">-- Busque y seleccione un elemento con stock --</option>
+                    </select>
+                    <span class="badge bg-light text-secondary mt-1 small" id="badge-${rowIdx}" style="font-weight: 500;">Seleccione medicamento</span>
+                </td>
+                <td>
+                    <input type="number" class="form-control form-control-custom quantity-input-mul" name="cantidad_entregada[]" id="qty-${rowIdx}" min="1" step="1" placeholder="Ej. 10" required>
+                </td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-outline-danger btn-sm btn-remove-row" title="Eliminar fila"><i class="fa-solid fa-trash"></i></button>
+                </td>
+            </tr>
+            `;
+            
+            $('#multiple-items-tbody').append(newRow);
+            var selectElem = $(`#select-${rowIdx}`);
+            var qtyElem = $(`#qty-${rowIdx}`);
+            var badgeElem = $(`#badge-${rowIdx}`);
+            
+            initRowSelect2(selectElem, qtyElem, badgeElem);
+        }
+
+        function initRowSelect2(selectElem, qtyElem, badgeElem) {
+            var localStockLimit = 999999;
+
+            selectElem.select2({
+                theme: 'bootstrap-5',
+                placeholder: '-- Busque y seleccione un elemento con stock --',
+                allowClear: true,
+                minimumInputLength: 1,
+                ajax: {
+                    url: '{{ url_for("api_inventario") }}',
+                    dataType: 'json',
+                    delay: 150,
+                    data: function (params) { return { q: params.term }; },
+                    processResults: function (data) { return { results: data.results }; },
+                    cache: true
+                }
+            });
+
+            selectElem.on('select2:select', function (e) {
+                var data = e.params.data;
+                localStockLimit = parseInt(data.stock);
+                qtyElem.attr('max', localStockLimit);
+                badgeElem
+                    .removeClass('bg-light text-secondary bg-danger-subtle text-danger')
+                    .addClass('bg-success-subtle text-success fw-bold')
+                    .html('<i class="fa-solid fa-check-circle me-1"></i> Stock disponible: ' + localStockLimit);
+                validate_qty_row();
+            });
+
+            selectElem.on('select2:clear', function () {
+                localStockLimit = 999999;
+                qtyElem.removeAttr('max');
+                badgeElem.removeClass('bg-success-subtle text-success bg-danger-subtle text-danger fw-bold').addClass('bg-light text-secondary').text('Seleccione medicamento');
+            });
+
+            qtyElem.on('input', validate_qty_row);
+
+            function validate_qty_row() {
+                var val = parseInt(qtyElem.val());
+                if (val > localStockLimit) {
+                    badgeElem
+                        .removeClass('bg-success-subtle text-success bg-light text-secondary')
+                        .addClass('bg-danger-subtle text-danger fw-bold')
+                        .html('<i class="fa-solid fa-triangle-exclamation me-1"></i> ¡Supera stock de ' + localStockLimit + '!');
+                } else if (!isNaN(val) && val > 0) {
+                    badgeElem
+                        .removeClass('bg-danger-subtle text-danger bg-light text-secondary')
+                        .addClass('bg-success-subtle text-success fw-bold')
+                        .html('<i class="fa-solid fa-check-circle me-1"></i> Stock disponible: ' + localStockLimit);
+                }
+            }
+        }
+
+        // Add initial row on load
+        addMultipleItemRow();
+
+        // Add Row Click Event
+        $('#btn-add-row').on('click', function() {
+            addMultipleItemRow();
+        });
+
+        // Remove Row Event
+        $(document).on('click', '.btn-remove-row', function() {
+            if ($('#multiple-items-tbody tr').length > 1) {
+                $(this).closest('tr').remove();
+            } else {
+                alert('Debe incluir al menos un medicamento en la lista para procesar un despacho múltiple.');
+            }
+        });
+
+        // Submit validation for multiple form
+        $('#egresoMultipleForm').on('submit', function(e) {
+            var isValid = true;
+            $('#multiple-items-tbody tr').each(function() {
+                var qtyInput = $(this).find('.quantity-input-mul');
+                var val = parseInt(qtyInput.val());
+                var max = parseInt(qtyInput.attr('max'));
+                if (val > max) {
+                    isValid = false;
+                    var name = $(this).find('.select-multiple-item option:selected').text();
+                    alert('Error: La cantidad (' + val + ') supera el stock disponible (' + max + ') para el ítem seleccionado.');
+                }
+            });
+            if (!isValid) {
+                e.preventDefault();
+            }
+        });
+    });
+</script>
+{% endblock %}

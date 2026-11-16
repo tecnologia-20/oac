@@ -1,0 +1,444 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if origen == 'Donacion' %}
+        Actas de Donación - Inventario FONPESCA
+    {% else %}
+        Historial de Egresos - Inventario FONPESCA
+    {% endif %}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Custom Styling for Solicitudes CRUD Panel */
+    .filter-panel-catalog {
+        background-color: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 1.25rem 1.5rem;
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 1.5rem;
+    }
+
+    .badge-type {
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.25em 0.5em;
+        border-radius: 4px;
+    }
+    .badge-med { background-color: rgba(37, 99, 235, 0.08); color: var(--accent); }
+    .badge-ins { background-color: rgba(100, 116, 139, 0.08); color: var(--secondary); }
+
+    .badge-origin {
+        font-size: 0.8rem;
+        font-weight: 600;
+        border-radius: 30px;
+        padding: 0.3em 0.7em;
+    }
+    .badge-compra { background-color: rgba(37, 99, 235, 0.1); color: var(--accent); }
+    .badge-donacion { background-color: rgba(13, 148, 136, 0.1); color: var(--success); }
+
+    .action-btn-download {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--success);
+        background-color: rgba(13, 148, 136, 0.08);
+        border: 1px solid rgba(13, 148, 136, 0.15);
+        padding: 0.4rem 0.8rem;
+        border-radius: var(--radius-md);
+        text-decoration: none;
+        transition: var(--transition);
+    }
+    .action-btn-download:hover {
+        background-color: var(--success);
+        color: white;
+        transform: translateY(-1px);
+    }
+
+    .table-responsive-custom {
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        overflow: hidden;
+    }
+
+    .table-catalog {
+        margin-bottom: 0;
+        font-size: 0.92rem;
+    }
+    .table-catalog th {
+        background-color: #f8fafc !important;
+        color: var(--text-dark);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        padding: 0.85rem 1.25rem;
+        border-bottom: 1px solid var(--border-color) !important;
+    }
+    .table-catalog td {
+        padding: 0.85rem 1.25rem;
+        vertical-align: middle;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .table-catalog tbody tr {
+        transition: var(--transition);
+    }
+    .table-catalog tbody tr:hover {
+        background-color: rgba(241, 245, 249, 0.4);
+    }
+
+    /* Modal Form Custom Styles */
+    .modal-content {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header Back Link & Title -->
+<div class="row align-items-center mb-4">
+    <div class="col-md-7">
+        <div class="mb-2">
+            <a href="{{ url_for('dashboard') }}" class="text-secondary text-decoration-none">
+                <i class="fa-solid fa-arrow-left me-1"></i> Volver al Tablero de Control
+            </a>
+        </div>
+        {% if origen == 'Donacion' %}
+            <h2 class="mb-0 text-danger"><i class="fa-solid fa-file-signature me-2"></i>Actas de Donación de Medicamentos</h2>
+            <p class="text-muted mb-0 small">Administración de actas, firmas registradas y certificados en formato Word.</p>
+        {% else %}
+            <h2 class="mb-0 text-warning"><i class="fa-solid fa-truck-ramp-box me-2"></i>Historial de Egresos y Despachos</h2>
+            <p class="text-muted mb-0 small">Consolidado general de despachos a beneficiarios por donaciones y compras ordinarias.</p>
+        {% endif %}
+    </div>
+    <div class="col-md-5 text-md-end mt-3 mt-md-0">
+        <a href="{{ url_for('nuevo_egreso') }}" class="btn btn-secondary-custom px-4">
+            <i class="fa-solid fa-minus me-1"></i> Registrar Nuevo Egreso
+        </a>
+    </div>
+</div>
+
+<!-- Filters Panel -->
+<div class="filter-panel-catalog">
+    <form method="GET" action="{{ url_for('ver_solicitudes') }}" class="row g-2 align-items-end">
+        <!-- Preserve hidden origen if filtered initially -->
+        {% if origen %}
+            <input type="hidden" name="origen" value="{{ origen }}">
+        {% endif %}
+        
+        <div class="col-md-4 col-lg-3">
+            <label for="search" class="form-label-custom">Medicamento, Beneficiario o ID</label>
+            <div class="input-group">
+                <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-magnifying-glass text-secondary"></i></span>
+                <input type="text" class="form-control form-control-custom border-start-0 ps-0" id="search" name="search" value="{{ search }}" placeholder="Ej. ACETAMINOFEN o Pérez">
+            </div>
+        </div>
+        
+        <div class="col-md-2 col-lg-2">
+            <label for="tipo" class="form-label-custom">Tipo de Ítem</label>
+            <select class="form-select form-control-custom" id="tipo" name="tipo">
+                <option value="">-- Todos --</option>
+                <option value="Medicina" {% if tipo == 'Medicina' %}selected{% endif %}>Medicina</option>
+                <option value="Insumo Médico" {% if tipo == 'Insumo Médico' %}selected{% endif %}>Insumo Médico</option>
+            </select>
+        </div>
+
+        {% if not origen %}
+        <div class="col-md-2 col-lg-2">
+            <label for="origen_select" class="form-label-custom">Origen Egresos</label>
+            <select class="form-select form-control-custom" id="origen_select" name="origen">
+                <option value="">-- Todos --</option>
+                <option value="Compra" {% if origen == 'Compra' %}selected{% endif %}>Compra</option>
+                <option value="Donacion" {% if origen == 'Donacion' %}selected{% endif %}>Donación</option>
+            </select>
+        </div>
+        {% endif %}
+
+        <div class="col-md-2 col-lg-2">
+            <label for="fecha_inicio" class="form-label-custom">Fecha Inicio</label>
+            <input type="date" class="form-control form-control-custom" id="fecha_inicio" name="fecha_inicio" value="{{ fecha_inicio }}">
+        </div>
+
+        <div class="col-md-2 col-lg-2">
+            <label for="fecha_fin" class="form-label-custom">Fecha Fin</label>
+            <input type="date" class="form-control form-control-custom" id="fecha_fin" name="fecha_fin" value="{{ fecha_fin }}">
+        </div>
+
+        <div class="col-md-2 col-lg-2 text-md-end mt-2 mt-md-0">
+            {% if search or tipo or fecha_inicio or fecha_fin or (not origen and origen_select) %}
+                <a href="{% if origen %}{{ url_for('ver_solicitudes', origen=origen) }}{% else %}{{ url_for('ver_solicitudes') }}{% endif %}" class="btn btn-secondary-custom me-1 w-100 mb-1">
+                    <i class="fa-solid fa-eraser"></i> Limpiar
+                </a>
+            {% endif %}
+            <button type="submit" class="btn btn-primary-custom w-100"><i class="fa-solid fa-filter me-1"></i> Filtrar</button>
+        </div>
+    </form>
+</div>
+
+<!-- Table Card -->
+<div class="card-custom">
+    <div class="card-body p-4">
+        {% if solicitudes %}
+            <div class="table-responsive table-responsive-custom">
+                <table class="table table-catalog align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width: 12%;">Fecha</th>
+                            <th style="width: 38%;">Medicamento / Insumo</th>
+                            <th style="width: 10%;">Cantidad</th>
+                            <th style="width: 10%;">Origen</th>
+                            <th style="width: 15%;">Beneficiario</th>
+                            <th style="width: 15%;" class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sol in solicitudes %}
+                        <tr>
+                            <td class="fw-bold">{{ sol.fecha_salida.strftime('%d/%m/%Y') }}</td>
+                            <td>
+                                <div class="fw-bold text-dark">{{ sol.inventario.catalogo.nombre_item }}</div>
+                                <span class="small text-secondary">{{ sol.inventario.catalogo.categoria }}</span>
+                            </td>
+                            <td class="fw-bold fs-6">{{ sol.cantidad_entregada }}</td>
+                            <td>
+                                {% if sol.origen_ingreso == 'Compra' %}
+                                    <span class="badge badge-origin badge-compra"><i class="fa-solid fa-cart-shopping me-1"></i>Compra</span>
+                                {% else %}
+                                    <span class="badge badge-origin badge-donacion"><i class="fa-solid fa-hand-holding-hand me-1"></i>Donación</span>
+                                {% endif %}
+                            </td>
+                            <td class="fw-bold">{{ sol.nombre_beneficiario or '-' }}</td>
+                            <td class="text-end">
+                                <div class="btn-group gap-1">
+                                    <!-- Details Button -->
+                                    <button type="button" class="btn btn-outline-primary btn-sm" style="border-radius: var(--radius-md);" data-bs-toggle="modal" data-bs-target="#detailsModal-{{ sol.id }}" title="Ver detalles del despacho">
+                                        <i class="fa-solid fa-eye"></i> Detalles
+                                    </button>
+
+                                    <!-- Edit Button -->
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: var(--radius-md);" data-bs-toggle="modal" data-bs-target="#editModal-{{ sol.id }}" title="Editar despacho">
+                                        <i class="fa-solid fa-pen-to-square"></i> Editar
+                                    </button>
+                                    
+                                    <!-- Delete Button Form -->
+                                    <form method="POST" action="{{ url_for('eliminar_solicitud', sol_id=sol.id) }}" class="d-inline" onsubmit="return confirm('¿Está seguro de que desea eliminar este registro de despacho? Esta acción reintegrará las {{ sol.cantidad_entregada }} unidades de «{{ sol.inventario.catalogo.nombre_item }}» al stock físico disponible.');">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" style="border-radius: var(--radius-md);" title="Eliminar despacho y reintegrar stock">
+                                            <i class="fa-solid fa-trash"></i> Eliminar
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="fa-solid fa-clipboard-list fa-3x mb-3 text-secondary" style="opacity: 0.5;"></i>
+                <h5>No se encontraron egresos o despachos registrados</h5>
+                <p class="small mb-0">Modifique los filtros o realice una nueva entrega desde el tablero de control.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ======================================================= -->
+<!-- DIALOG MODALS SECTION (Rendered outside the table to avoid rendering bugs) -->
+<!-- ======================================================= -->
+{% if solicitudes %}
+    {% for sol in solicitudes %}
+        <!-- ======================================================= -->
+        <!-- DIALOG MODAL: DETAILS SOLICITUD / DISPATCH              -->
+        <!-- ======================================================= -->
+        <div class="modal fade" id="detailsModal-{{ sol.id }}" tabindex="-1" aria-labelledby="detailsModalLabel-{{ sol.id }}" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-header border-bottom bg-light px-4 py-3">
+                        <h5 class="modal-title text-primary fw-bold" id="detailsModalLabel-{{ sol.id }}"><i class="fa-solid fa-file-invoice me-2"></i>Detalles del Despacho</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="text-center mb-4">
+                            <div class="display-6 fw-bold text-primary">{{ sol.cantidad_entregada }}</div>
+                            <div class="text-uppercase text-secondary small fw-bold">Unidades Despachadas</div>
+                        </div>
+                        
+                        <table class="table table-striped table-bordered small mb-0">
+                            <tbody>
+                                <tr>
+                                    <th class="bg-light" style="width: 40%;">ID de Registro</th>
+                                    <td>#{{ sol.id }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Medicamento / Insumo</th>
+                                    <td class="fw-bold">{{ sol.inventario.catalogo.nombre_item }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Categoría</th>
+                                    <td>{{ sol.inventario.catalogo.categoria }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Tipo de Ítem</th>
+                                    <td>{{ sol.inventario.catalogo.tipo_item }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Origen</th>
+                                    <td>
+                                        {% if sol.origen_ingreso == 'Compra' %}
+                                            <span class="badge badge-origin badge-compra"><i class="fa-solid fa-cart-shopping me-1"></i>Compra</span>
+                                        {% else %}
+                                            <span class="badge badge-origin badge-donacion"><i class="fa-solid fa-hand-holding-hand me-1"></i>Donación</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Fecha de Salida</th>
+                                    <td>{{ sol.fecha_salida.strftime('%d/%m/%Y') }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Nombre del Beneficiario</th>
+                                    <td class="fw-bold">{{ sol.nombre_beneficiario or '-' }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Cédula / RIF</th>
+                                    <td>{{ sol.cedula_rif or '-' }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Domicilio</th>
+                                    <td>{{ sol.domicilio or '-' }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">Estado Federal</th>
+                                    <td>{{ sol.estado or '-' }}</td>
+                                </tr>
+                                {% if sol.ruta_acta_donacion %}
+                                <tr>
+                                    <th class="bg-light">Acta de Donación</th>
+                                    <td>
+                                        <a href="/{{ sol.ruta_acta_donacion }}" class="action-btn-download w-100 justify-content-center" download>
+                                            <i class="fa-solid fa-file-word"></i> Descargar Acta (.docx)
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="modal-footer border-top px-4 py-3 bg-light">
+                        <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cerrar</button>
+                        <button type="button" class="btn btn-primary-custom px-4" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editModal-{{ sol.id }}">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Editar Registro
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- DIALOG MODAL: EDIT SOLICITUD / DISPATCH                 -->
+        <!-- ======================================================= -->
+        <div class="modal fade" id="editModal-{{ sol.id }}" tabindex="-1" aria-labelledby="editModalLabel-{{ sol.id }}" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-header border-bottom bg-light px-4 py-3">
+                        <h5 class="modal-title text-primary fw-bold" id="editModalLabel-{{ sol.id }}"><i class="fa-solid fa-pen-to-square me-2"></i>Editar Registro de Despacho</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form method="POST" action="{{ url_for('editar_solicitud', sol_id=sol.id) }}">
+                        <div class="modal-body p-4">
+                            <h6 class="mb-3 text-secondary border-bottom pb-2"><i class="fa-solid fa-prescription-bottle-medical me-2"></i>Detalle de Transacción</h6>
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label class="form-label-custom">Nombre del Medicamento / Insumo</label>
+                                    <input type="text" class="form-control form-control-custom bg-light" value="{{ sol.inventario.catalogo.nombre_item }}" readonly>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label-custom">Origen</label>
+                                    <input type="text" class="form-control form-control-custom bg-light" value="{{ sol.origen_ingreso }}" readonly>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="cantidad_entregada-{{ sol.id }}" class="form-label-custom">Cantidad Entregada <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control form-control-custom" id="cantidad_entregada-{{ sol.id }}" name="cantidad_entregada" value="{{ sol.cantidad_entregada }}" min="1" required>
+                                    <div class="form-text small text-info">Stock disponible actual en inventario: {{ sol.inventario.stock_disponible }} unidades. El sistema validará la capacidad.</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="fecha_salida-{{ sol.id }}" class="form-label-custom">Fecha de Salida <span class="text-danger">*</span></label>
+                                    <input type="date" class="form-control form-control-custom" id="fecha_salida-{{ sol.id }}" name="fecha_salida" value="{{ sol.fecha_salida.strftime('%Y-%m-%d') }}" required>
+                                </div>
+                            </div>
+
+                            <h6 class="mb-3 text-secondary border-bottom pb-2"><i class="fa-solid fa-hospital-user me-2"></i>Datos del Beneficiario</h6>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="nombre_beneficiario-{{ sol.id }}" class="form-label-custom">Nombre Completo del Beneficiario <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-custom" id="nombre_beneficiario-{{ sol.id }}" name="nombre_beneficiario" value="{{ sol.nombre_beneficiario or '' }}" required maxlength="150">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="cedula_rif-{{ sol.id }}" class="form-label-custom">Cédula de Identidad / RIF <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-custom" id="cedula_rif-{{ sol.id }}" name="cedula_rif" value="{{ sol.cedula_rif or '' }}" required maxlength="50">
+                                </div>
+                                <div class="col-md-8">
+                                    <label for="domicilio-{{ sol.id }}" class="form-label-custom">Domicilio del Beneficiario <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-custom" id="domicilio-{{ sol.id }}" name="domicilio" value="{{ sol.domicilio or '' }}" required maxlength="255">
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="estado-{{ sol.id }}" class="form-label-custom">Estado Federal <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-custom" id="estado-{{ sol.id }}" name="estado" value="{{ sol.estado or '' }}" required maxlength="100">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer border-top px-4 py-3 bg-light">
+                            <button type="button" class="btn btn-secondary-custom" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-primary-custom px-4"><i class="fa-solid fa-floppy-disk me-1"></i>Guardar Despacho</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).ready(function() {
+        // Smart Frequent Beneficiary Autocomplete inside Edit Modals
+        $(document).on('change', '[id^="cedula_rif-"]', function() {
+            var cedulaInput = $(this);
+            var cedula = $.trim(cedulaInput.val());
+            if (cedula.length < 2) return;
+            
+            // Extract the sol.id from input id e.g. "cedula_rif-4" -> "4"
+            var solId = cedulaInput.attr('id').split('-')[1];
+            
+            // Target input elements in the same modal
+            var nombreInput = $('#nombre_beneficiario-' + solId);
+            var domicilioInput = $('#domicilio-' + solId);
+            var estadoInput = $('#estado-' + solId);
+            
+            // Search for last saved beneficiary details using API
+            $.getJSON('/api/beneficiario/' + encodeURIComponent(cedula), function(data) {
+                if (data.encontrado) {
+                    // Populate inputs
+                    nombreInput.val(data.nombre_beneficiario);
+                    domicilioInput.val(data.domicilio);
+                    estadoInput.val(data.estado);
+                    
+                    // Visual feedback: show temp alert badge
+                    var alertDiv = $('<div class="alert alert-success py-1 px-2 mt-1 small" style="font-size:0.8rem;"><i class="fa-solid fa-circle-check me-1"></i>Datos de beneficiario frecuente autocompletados.</div>');
+                    cedulaInput.parent().find('.alert').remove();
+                    cedulaInput.parent().append(alertDiv);
+                    setTimeout(function() { alertDiv.fadeOut(function() { $(this).remove(); }); }, 3000);
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}
