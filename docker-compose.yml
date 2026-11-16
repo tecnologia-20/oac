@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:18
+    container_name: oac_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin123
+      POSTGRES_DB: inventario_oaps
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata_oac_v18:/var/lib/postgresql/data
+    networks:
+      - oac_net
+
+  web:
+    build: .
+    container_name: oac_web
+    restart: always
+    ports:
+      - "5005:5005"
+    depends_on:
+      - db
+    networks:
+      - oac_net
+
+networks:
+  oac_net:
+    driver: bridge
+
+volumes:
+  pgdata_oac_v18:
