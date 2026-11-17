@@ -13,6 +13,7 @@ services:
       - "5433:5432"
     volumes:
       - pgdata_oac_v18:/var/lib/postgresql
+      - ./inventario_oaps.sql:/docker-entrypoint-initdb.d/inventario_oaps.sql
     networks:
       - oac_net
 
