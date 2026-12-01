@@ -8,12 +8,12 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: admin123
-      POSTGRES_DB: inventario_oaps
+      POSTGRES_DB: inventario_oaps_20261201_103251
     ports:
       - "5433:5432"
     volumes:
       - pgdata_oac_v18:/var/lib/postgresql
-      - ./inventario_oaps_20261201_103251.sql:/docker-entrypoint-initdb.d/inventario_oaps.sql
+      - ./inventario_oaps_20261201_103251.sql:/docker-entrypoint-initdb.d/inventario_oaps_20261201_103251.sql
     networks:
       - oac_net
 
@@ -24,7 +24,7 @@ services:
     ports:
       - "5005:5005"
     environment:
-      - DATABASE_URL=postgresql+pg8000://postgres:admin123@db:5432/inventario_oaps
+      - DATABASE_URL=postgresql+pg8000://postgres:admin123@db:5432/inventario_oaps_20261201_103251
     volumes:
       - ./static/actas:/app/static/actas
     depends_on:
