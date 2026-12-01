@@ -1,10 +1,12 @@
 import os
 import re
+import time
 from datetime import datetime
 from io import BytesIO
 from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, send_file
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
+from sqlalchemy import create_engine, func, text
+from sqlalchemy.engine.url import make_url
 import docx
 from docxtpl import DocxTemplate
 
@@ -154,6 +156,182 @@ def seed_database():
     except Exception as e:
         db.session.rollback()
         print(f"Error during seeding: {e}")
+
+
+# ---------------------------------------------------------
+# DUMP SEEDING (keeps the database in sync on fresh deploys)
+# ---------------------------------------------------------
+
+DUMP_FILENAME = "inventario_oaps_20261201_103251.sql"
+
+
+def _maintenance_engine():
+    """
+    Engine pointing at the built-in 'postgres' maintenance database, which
+    exists on every server, reusing the credentials from DATABASE_URI.
+    """
+    admin_url = make_url(DATABASE_URI).set(database="postgres")
+    return create_engine(admin_url, isolation_level="AUTOCOMMIT")
+
+
+def wait_for_database(retries=30, delay_seconds=2):
+    """
+    Blocks until the PostgreSQL server accepts connections. The check runs
+    against the maintenance database so it also passes when the application
+    database has not been created yet (pre-existing Docker volumes ignore
+    POSTGRES_DB). Avoids the classic race where the web container starts
+    before the db container has finished its own initialization.
+    """
+    engine = _maintenance_engine()
+    last_error = None
+    try:
+        for attempt in range(1, retries + 1):
+            try:
+                with engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+                print("Database server is reachable.")
+                return
+            except Exception as exc:
+                last_error = exc
+                print(f"Waiting for database ({attempt}/{retries})...")
+                time.sleep(delay_seconds)
+    finally:
+        engine.dispose()
+    raise RuntimeError(f"Database unavailable after {retries} attempts: {last_error}")
+
+
+def ensure_database_exists():
+    """
+    Creates the application database when it is missing so a plain
+    'docker compose up' works both on fresh volumes (POSTGRES_DB creates it)
+    and on pre-existing volumes initialized under a different name.
+    """
+    target_name = make_url(DATABASE_URI).database
+    if not target_name:
+        return
+    if not re.fullmatch(r"[A-Za-z0-9_]+", target_name):
+        raise RuntimeError(f"Unsafe database name in DATABASE_URL: {target_name!r}")
+
+    engine = _maintenance_engine()
+    try:
+        with engine.connect() as connection:
+            exists = connection.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": target_name},
+            ).scalar()
+            if exists:
+                print(f"Database '{target_name}' is present.")
+            else:
+                connection.execute(text(f'CREATE DATABASE "{target_name}"'))
+                print(f"Created missing database '{target_name}'.")
+    finally:
+        engine.dispose()
+
+
+def _decode_copy_value(raw):
+    """Decodes one field from a pg_dump COPY text block ('\\N' means NULL)."""
+    if raw == "\\N":
+        return None
+    decoded = []
+    index = 0
+    while index < len(raw):
+        if raw[index] == "\\" and index + 1 < len(raw):
+            mapped = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\"}.get(raw[index + 1])
+            if mapped is not None:
+                decoded.append(mapped)
+                index += 2
+                continue
+        decoded.append(raw[index])
+        index += 1
+    return "".join(decoded)
+
+
+def seed_from_dump():
+    """
+    Imports the bundled PostgreSQL dump (DUMP_FILENAME) into an empty database.
+    The schema is already created by db.create_all(); this routine only parses
+    the COPY blocks of the dump, inserts their rows and advances the id
+    sequences. It runs on every start and is idempotent: if the catalog already
+    has data it does nothing, so restarting or redeploying never duplicates
+    or overwrites production data.
+    """
+    if CatalogoBase.query.first() is not None:
+        print("Database already contains catalog records. Skipping dump import.")
+        return
+
+    dump_path = os.path.join(app.root_path, DUMP_FILENAME)
+    if not os.path.exists(dump_path):
+        raise RuntimeError(
+            f"Seed dump not found at '{dump_path}'. "
+            "The image was built without the database file; deploy cannot sync."
+        )
+
+    print(f"Empty database detected. Importing data from {DUMP_FILENAME} ...")
+    copy_pattern = re.compile(r"^COPY public\.(\w+) \(([^)]+)\) FROM stdin;$")
+
+    try:
+        with open(dump_path, "r", encoding="utf-8") as dump_file:
+            lines = dump_file.readlines()
+
+        imported = {}
+        index = 0
+        while index < len(lines):
+            match = copy_pattern.match(lines[index].rstrip("\r\n"))
+            if not match:
+                index += 1
+                continue
+
+            table_name = match.group(1)
+            columns = [column.strip() for column in match.group(2).split(",")]
+            index += 1
+
+            # Collect the tab-separated rows until the "\." terminator.
+            data_rows = []
+            while index < len(lines) and lines[index].rstrip("\r\n") != "\\.":
+                data_rows.append(lines[index].rstrip("\r\n"))
+                index += 1
+            index += 1  # skip the "\." line
+
+            if not data_rows:
+                continue
+
+            placeholders = ", ".join(f":{column}" for column in columns)
+            insert_statement = text(
+                f'INSERT INTO public.{table_name} '
+                f'({", ".join(columns)}) VALUES ({placeholders})'
+            )
+
+            for data_row in data_rows:
+                values = data_row.split("\t")
+                if len(values) != len(columns):
+                    continue
+                parameters = {
+                    column: _decode_copy_value(value)
+                    for column, value in zip(columns, values)
+                }
+                db.session.execute(insert_statement, parameters)
+
+            imported[table_name] = len(data_rows)
+
+        if not imported:
+            raise RuntimeError(f"No COPY data blocks found in dump '{DUMP_FILENAME}'.")
+
+        # Restart the sequences so future inserts do not collide with the
+        # explicit ids coming from the dump.
+        for table_name in imported:
+            db.session.execute(text(
+                f"SELECT setval("
+                f"pg_get_serial_sequence('public.{table_name}', 'id'), "
+                f"COALESCE((SELECT MAX(id) FROM public.{table_name}), 1))"
+            ))
+
+        db.session.commit()
+        print(f"Database imported successfully from dump: {imported}")
+    except Exception as exc:
+        db.session.rollback()
+        print(f"ERROR importing dump into database: {exc}")
+        raise
+
 
 # ---------------------------------------------------------
 # FLASK HTTP ROUTES
@@ -1445,9 +1623,12 @@ def api_beneficiario(cedula_rif):
 if __name__ == "__main__":
     # Create all database tables and run seeding within an application context
     with app.app_context():
+        wait_for_database()
+        ensure_database_exists()
         print("Initializing database tables...")
         db.create_all()
         print("Database tables initialized.")
+        seed_from_dump()
         seed_database()
 
     # Cambiado para permitir conexiones externas desde Docker mapeando el host

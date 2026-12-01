@@ -13,7 +13,14 @@ services:
       - "5433:5432"
     volumes:
       - pgdata_oac_v18:/var/lib/postgresql
-      - ./inventario_oaps_20261201_103251.sql:/docker-entrypoint-initdb.d/inventario_oaps_20261201_103251.sql
+    # Server-level check only: on pre-existing volumes POSTGRES_DB is ignored
+    # (it only applies on first initialization), so the application database
+    # may not exist yet. The web app creates it automatically on startup.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     networks:
       - oac_net
 
@@ -26,9 +33,12 @@ services:
     environment:
       - DATABASE_URL=postgresql+pg8000://postgres:admin123@db:5432/inventario_oaps_20261201_103251
     volumes:
-      - ./static/actas:/app/static/actas
+      # Named volume: Docker seeds it with the actas bundled in the image on
+      # first use, then keeps newly generated actas across rebuilds.
+      - actas_data:/app/static/actas
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     networks:
       - oac_net
 
@@ -38,3 +48,4 @@ networks:
 
 volumes:
   pgdata_oac_v18:
+  actas_data:
