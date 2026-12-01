@@ -1,10 +1,22 @@
 import os
 import re
 from datetime import datetime
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
+from io import BytesIO
+from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, send_file
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func
 import docx
 from docxtpl import DocxTemplate
+
+# PDF report generation
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import cm
+from reportlab.graphics.charts.barcharts import VerticalBarChart
+from reportlab.graphics.shapes import Drawing, String
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 try:
     from convert_doc import convert_legacy_doc
 except ImportError:
@@ -22,9 +34,13 @@ except ImportError:
 app = Flask(__name__)
 app.secret_key = "oaps_inventory_secret_key_2026"
 
-# Configure PostgreSQL using pg8000 driver
-# Discovered working password: admin123
-DATABASE_URI = "postgresql+pg8000://postgres:admin123@db:5432/inventario_oaps"
+# Configure PostgreSQL using pg8000 driver.
+# DATABASE_URL comes from docker-compose.yml when running in containers;
+# the default points to the local PostgreSQL used for development.
+DATABASE_URI = os.environ.get(
+    "DATABASE_URL",
+    "postgresql+pg8000://postgres@127.0.0.1:5408/inventario_oaps",
+)
 app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URI
 
 # Initialize SQLAlchemy
@@ -203,6 +219,308 @@ def dashboard():
         fecha_fin=end_date_str,
         tipo=item_type,
         origen=origin
+    )
+
+
+# ---------------------------------------------------------
+# PDF REPORT (ENTRADAS, SALIDAS Y ESTADISTICAS)
+# ---------------------------------------------------------
+
+def _parse_report_date(value):
+    """Parses a YYYY-MM-DD query string into a date object; returns None if empty/invalid."""
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+
+
+@app.route("/reporte/pdf")
+def reporte_pdf():
+    """
+    Generates a downloadable PDF report containing:
+    1. Entry details (Inventario) with derived units received per lot.
+    2. Exit details (Solicitudes) with type and origin.
+    3. Summary statistics: stock, units in/out, dispatches by origin and by item type,
+       plus a bar chart of the top items by units dispatched.
+    Honors the same filters as the dashboard (search, tipo, origen, fecha_inicio, fecha_fin).
+    """
+    search_query = request.args.get("search", "").strip()
+    start_date = _parse_report_date(request.args.get("fecha_inicio", "").strip())
+    end_date = _parse_report_date(request.args.get("fecha_fin", "").strip())
+    item_type = request.args.get("tipo", "").strip()
+    origin = request.args.get("origen", "").strip()
+
+    # ---- Entries (Inventario) ----
+    inv_query = db.session.query(Inventario).join(CatalogoBase)
+    if search_query:
+        inv_query = inv_query.filter(CatalogoBase.nombre_item.ilike(f"%{search_query}%"))
+    if item_type:
+        inv_query = inv_query.filter(CatalogoBase.tipo_item == item_type)
+    if start_date:
+        inv_query = inv_query.filter(Inventario.fecha_entrada >= start_date)
+    if end_date:
+        inv_query = inv_query.filter(Inventario.fecha_entrada <= end_date)
+    inventario = inv_query.order_by(CatalogoBase.nombre_item).all()
+
+    # ---- Exits (Solicitudes) ----
+    sol_query = db.session.query(Solicitud).join(Inventario).join(CatalogoBase)
+    if search_query:
+        sol_query = sol_query.filter(CatalogoBase.nombre_item.ilike(f"%{search_query}%"))
+    if item_type:
+        sol_query = sol_query.filter(CatalogoBase.tipo_item == item_type)
+    if origin:
+        sol_query = sol_query.filter(Solicitud.origen_ingreso == origin)
+    if start_date:
+        sol_query = sol_query.filter(Solicitud.fecha_salida >= start_date)
+    if end_date:
+        sol_query = sol_query.filter(Solicitud.fecha_salida <= end_date)
+    solicitudes = sol_query.order_by(Solicitud.fecha_salida.desc(), Solicitud.id.desc()).all()
+
+    # ---- Historical dispatched units per inventory lot (all time, for units-in derivation) ----
+    dispatched = dict(
+        db.session.query(Solicitud.inventario_id, func.sum(Solicitud.cantidad_entregada))
+        .group_by(Solicitud.inventario_id)
+        .all()
+    )
+
+    # ---- Statistics ----
+    total_items = len(inventario)
+    stock_total = sum(item.stock_disponible for item in inventario)
+    units_in_total = sum(
+        item.stock_disponible + dispatched.get(item.id, 0) for item in inventario
+    )
+    units_out_total = sum(sol.cantidad_entregada for sol in solicitudes)
+    dispatch_count = len(solicitudes)
+    dispatch_donaciones = [s for s in solicitudes if s.origen_ingreso == "Donacion"]
+    dispatch_compras = [s for s in solicitudes if s.origen_ingreso == "Compra"]
+
+    stats_by_type = {}
+    for item in inventario:
+        entry = stats_by_type.setdefault(
+            item.catalogo.tipo_item,
+            {"items": 0, "stock": 0, "units_in": 0},
+        )
+        entry["items"] += 1
+        entry["stock"] += item.stock_disponible
+        entry["units_in"] += item.stock_disponible + dispatched.get(item.id, 0)
+    for sol in solicitudes:
+        entry = stats_by_type.setdefault(
+            sol.inventario.catalogo.tipo_item,
+            {"items": 0, "stock": 0, "units_in": 0},
+        )
+        entry.setdefault("units_out", 0)
+        entry["units_out"] += sol.cantidad_entregada
+    for entry in stats_by_type.values():
+        entry.setdefault("units_out", 0)
+
+    # Top 8 items by units dispatched (for the bar chart)
+    top_items = {}
+    for sol in solicitudes:
+        name = sol.inventario.catalogo.nombre_item
+        top_items[name] = top_items.get(name, 0) + sol.cantidad_entregada
+    top_items = sorted(top_items.items(), key=lambda kv: kv[1], reverse=True)[:8]
+
+    # ---- Build PDF ----
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=letter,
+        leftMargin=1.5 * cm,
+        rightMargin=1.5 * cm,
+        topMargin=1.5 * cm,
+        bottomMargin=1.5 * cm,
+        title="Reporte de Inventario FONPESCA",
+    )
+
+    styles = getSampleStyleSheet()
+    style_title = ParagraphStyle(
+        "ReportTitle", parent=styles["Title"],
+        fontName="Helvetica-Bold", fontSize=16, textColor=colors.HexColor("#1e3a8a"),
+        alignment=TA_CENTER, spaceAfter=4,
+    )
+    style_subtitle = ParagraphStyle(
+        "ReportSubtitle", parent=styles["Normal"],
+        fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#64748b"),
+        alignment=TA_CENTER, spaceAfter=12,
+    )
+    style_section = ParagraphStyle(
+        "ReportSection", parent=styles["Heading2"],
+        fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#1e3a8a"),
+        spaceBefore=14, spaceAfter=6, alignment=TA_LEFT,
+    )
+    style_cell = ParagraphStyle(
+        "ReportCell", parent=styles["Normal"],
+        fontName="Helvetica", fontSize=7.5, leading=9,
+    )
+    style_cell_bold = ParagraphStyle(
+        "ReportCellBold", parent=style_cell, fontName="Helvetica-Bold",
+    )
+
+    header_bg = colors.HexColor("#1e3a8a")
+    row_alt = colors.HexColor("#f1f5f9")
+
+    def make_table(headers, rows, col_widths=None):
+        """Builds a styled table with a navy header and alternating row colors."""
+        data = [[Paragraph(h, style_cell_bold) for h in headers]]
+        for row in rows:
+            data.append([Paragraph(str(cell), style_cell) for cell in row])
+        table = Table(data, colWidths=col_widths, repeatRows=1)
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), header_bg),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+            ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, row_alt]),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        return table
+
+    def fmt(value):
+        return f"{value:,}".replace(",", ".")
+
+    story = []
+
+    # ---- Header ----
+    story.append(Paragraph("Reporte de Inventario: Entradas, Salidas y Estadísticas", style_title))
+    filter_bits = []
+    if search_query:
+        filter_bits.append(f"Ítem: {search_query}")
+    if item_type:
+        filter_bits.append(f"Tipo: {item_type}")
+    if origin:
+        filter_bits.append(f"Origen: {origin}")
+    if start_date:
+        filter_bits.append(f"Desde: {start_date.strftime('%d/%m/%Y')}")
+    if end_date:
+        filter_bits.append(f"Hasta: {end_date.strftime('%d/%m/%Y')}")
+    filters_text = " | ".join(filter_bits) if filter_bits else "Sin filtros (todo el período)"
+    story.append(Paragraph(
+        f"FONPESCA — Control de Inventario<br/>"
+        f"Generado el {datetime.now().strftime('%d/%m/%Y %H:%M')} — Filtros: {filters_text}",
+        style_subtitle,
+    ))
+
+    # ---- Section 1: General statistics ----
+    story.append(Paragraph("1. Estadísticas Generales", style_section))
+    stats_rows = [
+        ["Ítems con movimiento en el período", fmt(total_items)],
+        ["Stock disponible actual (unidades)", fmt(stock_total)],
+        ["Unidades totales recibidas (entradas)", fmt(units_in_total)],
+        ["Unidades totales despachadas (salidas)", fmt(units_out_total)],
+        ["Despachos registrados", fmt(dispatch_count)],
+        ["Despachos por Donación", f"{len(dispatch_donaciones)} ({fmt(sum(s.cantidad_entregada for s in dispatch_donaciones))} und.)"],
+        ["Despachos por Compra", f"{len(dispatch_compras)} ({fmt(sum(s.cantidad_entregada for s in dispatch_compras))} und.)"],
+    ]
+    story.append(make_table(["Concepto", "Valor"], stats_rows, col_widths=[11 * cm, 6 * cm]))
+
+    # ---- Section 2: Statistics by item type ----
+    story.append(Paragraph("2. Estadísticas por Tipo de Ítem", style_section))
+    type_rows = []
+    for type_name in sorted(stats_by_type):
+        entry = stats_by_type[type_name]
+        type_rows.append([
+            type_name,
+            fmt(entry["items"]),
+            fmt(entry["stock"]),
+            fmt(entry["units_in"]),
+            fmt(entry["units_out"]),
+        ])
+    if type_rows:
+        story.append(make_table(
+            ["Tipo", "Ítems", "Stock Actual", "Unidades Entradas", "Unidades Salidas"],
+            type_rows,
+            col_widths=[4 * cm, 2.2 * cm, 3.6 * cm, 3.6 * cm, 3.6 * cm],
+        ))
+    else:
+        story.append(Paragraph("Sin datos para el período seleccionado.", style_cell))
+
+    # ---- Section 3: Bar chart (top items by units dispatched) ----
+    story.append(Paragraph("3. Top Ítems por Unidades Despachadas", style_section))
+    if top_items:
+        drawing = Drawing(480, 190)
+        chart = VerticalBarChart()
+        chart.x = 45
+        chart.y = 30
+        chart.height = 130
+        chart.width = 420
+        chart.data = [[value for _, value in top_items]]
+        chart.categoryAxis.categoryNames = [
+            (name if len(name) <= 18 else name[:17] + "…") for name, _ in top_items
+        ]
+        chart.categoryAxis.labels.angle = 30
+        chart.categoryAxis.labels.dx = -8
+        chart.categoryAxis.labels.dy = -6
+        chart.categoryAxis.labels.fontSize = 6.5
+        chart.valueAxis.valueMin = 0
+        chart.valueAxis.labels.fontSize = 7
+        chart.bars[0].fillColor = colors.HexColor("#2563eb")
+        chart.bars[0].strokeColor = None
+        chart.barSpacing = 2
+        drawing.add(chart)
+        drawing.add(String(240, 178, "Unidades despachadas", fontName="Helvetica-Bold",
+                           fontSize=8, fillColor=colors.HexColor("#0f172a"), textAnchor="middle"))
+        story.append(drawing)
+    else:
+        story.append(Paragraph("Sin despachos registrados en el período seleccionado.", style_cell))
+
+    # ---- Section 4: Entry details ----
+    story.append(Paragraph("4. Detalle de Entradas", style_section))
+    if inventario:
+        entry_rows = []
+        for item in inventario:
+            entry_rows.append([
+                item.catalogo.nombre_item,
+                item.catalogo.tipo_item,
+                item.catalogo.categoria,
+                item.fecha_entrada.strftime("%d/%m/%Y"),
+                fmt(item.stock_disponible + dispatched.get(item.id, 0)),
+                fmt(item.stock_disponible),
+            ])
+        story.append(make_table(
+            ["Ítem", "Tipo", "Categoría", "Última Entrada", "Unidades Entradas", "Stock Actual"],
+            entry_rows,
+            col_widths=[4.6 * cm, 2.3 * cm, 3.6 * cm, 2.4 * cm, 2.4 * cm, 2.2 * cm],
+        ))
+    else:
+        story.append(Paragraph("No hay entradas registradas con los filtros aplicados.", style_cell))
+
+    # ---- Section 5: Exit details ----
+    story.append(Paragraph("5. Detalle de Salidas", style_section))
+    if solicitudes:
+        exit_rows = []
+        for sol in solicitudes:
+            exit_rows.append([
+                sol.fecha_salida.strftime("%d/%m/%Y"),
+                sol.inventario.catalogo.nombre_item,
+                sol.inventario.catalogo.tipo_item,
+                fmt(sol.cantidad_entregada),
+                sol.origen_ingreso,
+                sol.nombre_beneficiario or "-",
+                sol.cedula_rif or "-",
+            ])
+        story.append(make_table(
+            ["Fecha", "Ítem", "Tipo", "Cant.", "Origen", "Beneficiario", "Cédula/RIF"],
+            exit_rows,
+            col_widths=[2.1 * cm, 4.4 * cm, 2.3 * cm, 1.5 * cm, 2 * cm, 3.1 * cm, 2.1 * cm],
+        ))
+    else:
+        story.append(Paragraph("No hay salidas registradas con los filtros aplicados.", style_cell))
+
+    doc.build(story)
+    buf.seek(0)
+
+    filename = f"reporte_inventario_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    return send_file(
+        buf,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
     )
 
 

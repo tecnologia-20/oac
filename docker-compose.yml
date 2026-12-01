@@ -13,7 +13,7 @@ services:
       - "5433:5432"
     volumes:
       - pgdata_oac_v18:/var/lib/postgresql
-      - ./inventario_oaps.sql:/docker-entrypoint-initdb.d/inventario_oaps.sql
+      - ./inventario_oaps_20261201_103251.sql:/docker-entrypoint-initdb.d/inventario_oaps.sql
     networks:
       - oac_net
 
@@ -25,6 +25,8 @@ services:
       - "5005:5005"
     environment:
       - DATABASE_URL=postgresql+pg8000://postgres:admin123@db:5432/inventario_oaps
+    volumes:
+      - ./static/actas:/app/static/actas
     depends_on:
       - db
     networks:
